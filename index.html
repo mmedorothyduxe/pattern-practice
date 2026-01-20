@@ -1,0 +1,449 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Pattern Practice Board</title>
+  <style>
+    :root { --bg:#0b0f14; --card:#121a23; --ink:#e8f0ff; --muted:#9fb0c8; --line:#243244; --accent:#7cc4ff; }
+    * { box-sizing:border-box; font-family: system-ui, -apple-system, Segoe UI, Roboto, "Noto Sans Thai", sans-serif; }
+    body { margin:0; background:linear-gradient(180deg,#070a0e, #0b0f14); color:var(--ink); }
+    header { padding:18px 16px; border-bottom:1px solid var(--line); position:sticky; top:0; background:rgba(11,15,20,.85); backdrop-filter: blur(8px); z-index:5;}
+    header h1{ margin:0; font-size:16px; letter-spacing:.2px;}
+    header p{ margin:6px 0 0; color:var(--muted); font-size:12px;}
+    .wrap { max-width:1200px; margin:0 auto; padding:16px; }
+    .grid { display:grid; grid-template-columns: 1.1fr .9fr; gap:14px; }
+    @media (max-width: 980px){ .grid { grid-template-columns: 1fr; } }
+
+    .card{ background:var(--card); border:1px solid var(--line); border-radius:14px; overflow:hidden; box-shadow: 0 10px 40px rgba(0,0,0,.25); }
+    .cardHead{ padding:12px 12px; border-bottom:1px solid var(--line); display:flex; align-items:center; justify-content:space-between; gap:8px; }
+    .cardHead .title{ display:flex; flex-direction:column; gap:2px;}
+    .cardHead .title b{ font-size:13px;}
+    .cardHead .title span{ font-size:11px; color:var(--muted); }
+    .cardBody{ padding:12px; }
+
+    canvas { width:100%; height:auto; border-radius:12px; background:#fff; display:block; touch-action:none; }
+    .controls{ display:grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap:10px; margin-top:10px;}
+    @media (max-width: 520px){ .controls{ grid-template-columns:1fr; } }
+
+    .ctl{ background:#0e141c; border:1px solid var(--line); border-radius:12px; padding:10px; }
+    .ctl label{ display:flex; justify-content:space-between; font-size:12px; color:var(--muted); margin-bottom:6px;}
+    .ctl input[type="range"]{ width:100%; }
+    .row{ display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+    .btn{
+      background:#0e141c; color:var(--ink); border:1px solid var(--line);
+      padding:8px 10px; border-radius:12px; cursor:pointer; font-size:12px;
+    }
+    .btn:hover{ border-color:#3a516e; }
+    .btn.primary{ background:rgba(124,196,255,.15); border-color:rgba(124,196,255,.55); }
+    .btn.danger{ background:rgba(255,124,124,.12); border-color:rgba(255,124,124,.5); }
+    .swatch{ width:26px; height:26px; border-radius:10px; border:1px solid var(--line); overflow:hidden; }
+    input[type="color"]{ width:100%; height:100%; border:0; padding:0; background:transparent; cursor:pointer; }
+    .hint{ font-size:11px; color:var(--muted); line-height:1.45; margin-top:10px; }
+    .footerbar{ display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-top:10px; }
+    .badge{ font-size:11px; color:var(--muted); }
+  </style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <h1>กระดานแบบฝึกออกแบบลายผ้า (Draw → Pattern Preview)</h1>
+    <p>วาดในช่องซ้าย แล้วดูผลการซ้ำ/ระยะห่าง/ขยาย-ย่อ/เลื่อนตำแหน่งทางขวาแบบเรียลไทม์</p>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="grid">
+    <!-- DRAW -->
+    <section class="card">
+      <div class="cardHead">
+        <div class="title">
+          <b>1) กระดานวาด (Tile)</b>
+          <span>ใช้เป็น “ชิ้นลายต้นแบบ” สำหรับนำไปซ้ำ</span>
+        </div>
+        <div class="row">
+          <button class="btn" id="undoBtn" title="ย้อนกลับ 1 ขั้น">Undo</button>
+          <button class="btn danger" id="clearBtn" title="ล้างกระดาน">Clear</button>
+        </div>
+      </div>
+      <div class="cardBody">
+        <canvas id="draw" width="900" height="900"></canvas>
+
+        <div class="controls" style="margin-top:12px;">
+          <div class="ctl">
+            <label><span>โหมด</span><span id="modeLabel">วาด</span></label>
+            <div class="row">
+              <button class="btn primary" id="drawModeBtn">Draw</button>
+              <button class="btn" id="eraseModeBtn">Eraser</button>
+            </div>
+          </div>
+
+          <div class="ctl">
+            <label><span>สี</span><span id="colorVal">#111111</span></label>
+            <div class="row">
+              <div class="swatch"><input id="color" type="color" value="#111111"/></div>
+              <button class="btn" id="fillWhiteBtn" title="เติมพื้นขาว (ช่วยให้ export สวย)">Fill White</button>
+            </div>
+          </div>
+
+          <div class="ctl">
+            <label><span>ขนาดเส้น</span><span id="brushVal">18</span></label>
+            <input id="brush" type="range" min="1" max="80" value="18" />
+          </div>
+
+          <div class="ctl">
+            <label><span>ความทึบ (Opacity)</span><span id="alphaVal">1.00</span></label>
+            <input id="alpha" type="range" min="0.05" max="1" value="1" step="0.05" />
+          </div>
+        </div>
+
+        <div class="footerbar">
+          <div class="row">
+            <button class="btn" id="exportTileBtn">Export Tile PNG</button>
+            <button class="btn" id="exportPreviewBtn">Export Preview PNG</button>
+          </div>
+          <div class="badge">Tip: วาดใกล้ขอบได้ เพื่อเช็ค “ต่อเนื่อง/ไม่ต่อเนื่อง” ของลาย</div>
+        </div>
+
+        <div class="hint">
+          ถ้าต้องการให้ “ลายต่อเนื่อง (seamless)” จริง ๆ: ลองวาดองค์ประกอบที่ตัดขอบซ้ายให้ไปโผล่ขอบขวา (และบน→ล่าง) แล้วดูผลที่ Preview
+        </div>
+      </div>
+    </section>
+
+    <!-- PREVIEW -->
+    <section class="card">
+      <div class="cardHead">
+        <div class="title">
+          <b>2) Pattern Preview</b>
+          <span>ปรับการซ้ำ/ระยะห่าง/ขยาย-ย่อ/เลื่อนตำแหน่ง</span>
+        </div>
+        <div class="row">
+          <button class="btn" id="randomOffsetBtn" title="สุ่มการเลื่อนตำแหน่ง">Random Offset</button>
+          <button class="btn" id="resetPreviewBtn" title="รีเซ็ตค่าพรีวิว">Reset</button>
+        </div>
+      </div>
+
+      <div class="cardBody">
+        <canvas id="preview" width="900" height="900"></canvas>
+
+        <div class="controls" style="margin-top:12px;">
+          <div class="ctl">
+            <label><span>Scale (ขยาย/ย่อ)</span><span id="scaleVal">1.00</span></label>
+            <input id="scale" type="range" min="0.2" max="3" value="1" step="0.01" />
+          </div>
+
+          <div class="ctl">
+            <label><span>Spacing (ระยะห่าง)</span><span id="spaceVal">0</span></label>
+            <input id="space" type="range" min="-250" max="400" value="0" step="1" />
+          </div>
+
+          <div class="ctl">
+            <label><span>Repeat (จำนวนซ้ำ)</span><span id="repVal">5</span></label>
+            <input id="repeat" type="range" min="2" max="20" value="5" step="1" />
+          </div>
+
+          <div class="ctl">
+            <label><span>Offset X</span><span id="offXVal">0</span></label>
+            <input id="offX" type="range" min="-450" max="450" value="0" step="1" />
+          </div>
+
+          <div class="ctl">
+            <label><span>Offset Y</span><span id="offYVal">0</span></label>
+            <input id="offY" type="range" min="-450" max="450" value="0" step="1" />
+          </div>
+
+          <div class="ctl">
+            <label><span>พื้นหลัง Preview</span><span id="bgVal">ขาว</span></label>
+            <div class="row">
+              <button class="btn primary" id="bgWhiteBtn">White</button>
+              <button class="btn" id="bgDarkBtn">Dark</button>
+              <button class="btn" id="bgCheckerBtn">Checker</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="hint">
+          Spacing ติดลบ = ซ้อนทับ (ช่วยทดสอบ density / ความแน่นของลาย) • Repeat มากขึ้น = เห็นภาพรวมผืนผ้าชัดขึ้น
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<script>
+(() => {
+  // ---------- helpers ----------
+  const $ = (id) => document.getElementById(id);
+
+  function downloadCanvas(canvas, filename){
+    const link = document.createElement('a');
+    link.download = filename;
+    link.href = canvas.toDataURL('image/png');
+    link.click();
+  }
+
+  function clamp(v, a, b){ return Math.max(a, Math.min(b, v)); }
+
+  // ---------- draw canvas setup ----------
+  const draw = $('draw');
+  const dctx = draw.getContext('2d', { willReadFrequently:true });
+  dctx.lineCap = 'round';
+  dctx.lineJoin = 'round';
+
+  // start with white background (so tile export looks like paper)
+  function ensureWhiteBG(){
+    const img = dctx.getImageData(0,0,draw.width,draw.height);
+    // if any pixel is transparent, fill white behind
+    let hasAlpha = false;
+    const data = img.data;
+    for(let i=3;i<data.length;i+=4){ if(data[i] < 255){ hasAlpha = true; break; } }
+    if(hasAlpha){
+      dctx.save();
+      dctx.globalCompositeOperation = 'destination-over';
+      dctx.fillStyle = '#ffffff';
+      dctx.fillRect(0,0,draw.width,draw.height);
+      dctx.restore();
+    }
+  }
+  dctx.fillStyle = '#ffffff';
+  dctx.fillRect(0,0,draw.width,draw.height);
+
+  // history for undo
+  const history = [];
+  const MAX_HIST = 25;
+  function pushHistory(){
+    try{
+      const snap = dctx.getImageData(0,0,draw.width,draw.height);
+      history.push(snap);
+      if(history.length > MAX_HIST) history.shift();
+    }catch(e){}
+  }
+  pushHistory();
+
+  let mode = 'draw'; // draw | erase
+  let brushSize = 18;
+  let brushColor = '#111111';
+  let brushAlpha = 1;
+
+  function setMode(m){
+    mode = m;
+    $('modeLabel').textContent = (m === 'draw') ? 'วาด' : 'ยางลบ';
+    $('drawModeBtn').classList.toggle('primary', m === 'draw');
+    $('eraseModeBtn').classList.toggle('primary', m === 'erase');
+  }
+  setMode('draw');
+
+  // pointer drawing
+  let drawing = false;
+  let last = null;
+
+  function getPos(ev, canvas){
+    const rect = canvas.getBoundingClientRect();
+    const x = (ev.clientX - rect.left) * (canvas.width / rect.width);
+    const y = (ev.clientY - rect.top) * (canvas.height / rect.height);
+    return {x, y};
+  }
+
+  function strokeLine(p1, p2){
+    dctx.save();
+    dctx.globalAlpha = brushAlpha;
+    if(mode === 'erase'){
+      dctx.globalCompositeOperation = 'destination-out';
+      dctx.strokeStyle = 'rgba(0,0,0,1)';
+    }else{
+      dctx.globalCompositeOperation = 'source-over';
+      dctx.strokeStyle = brushColor;
+    }
+    dctx.lineWidth = brushSize;
+    dctx.beginPath();
+    dctx.moveTo(p1.x, p1.y);
+    dctx.lineTo(p2.x, p2.y);
+    dctx.stroke();
+    dctx.restore();
+  }
+
+  draw.addEventListener('pointerdown', (ev) => {
+    ev.preventDefault();
+    draw.setPointerCapture(ev.pointerId);
+    drawing = true;
+    last = getPos(ev, draw);
+    pushHistory();
+  });
+  draw.addEventListener('pointermove', (ev) => {
+    if(!drawing) return;
+    const p = getPos(ev, draw);
+    strokeLine(last, p);
+    last = p;
+    renderPreview();
+  });
+  draw.addEventListener('pointerup', () => { drawing = false; last = null; renderPreview(); });
+  draw.addEventListener('pointercancel', () => { drawing = false; last = null; renderPreview(); });
+
+  // ---------- preview canvas ----------
+  const preview = $('preview');
+  const pctx = preview.getContext('2d');
+
+  let bgMode = 'white'; // white | dark | checker
+  function setBG(m){
+    bgMode = m;
+    $('bgVal').textContent = (m === 'white') ? 'ขาว' : (m === 'dark') ? 'ดำ' : 'ตาราง';
+    $('bgWhiteBtn').classList.toggle('primary', m === 'white');
+    $('bgDarkBtn').classList.toggle('primary', m === 'dark');
+    $('bgCheckerBtn').classList.toggle('primary', m === 'checker');
+    renderPreview();
+  }
+  setBG('white');
+
+  // preview controls
+  const state = {
+    scale: 1,
+    spacing: 0,
+    repeat: 5,
+    offX: 0,
+    offY: 0
+  };
+
+  function drawChecker(){
+    const size = 40;
+    for(let y=0;y<preview.height;y+=size){
+      for(let x=0;x<preview.width;x+=size){
+        const isDark = ((x/size + y/size) % 2) === 0;
+        pctx.fillStyle = isDark ? '#e9eef7' : '#ffffff';
+        pctx.fillRect(x,y,size,size);
+      }
+    }
+  }
+
+  function renderPreview(){
+    // background
+    if(bgMode === 'white'){
+      pctx.fillStyle = '#ffffff';
+      pctx.fillRect(0,0,preview.width,preview.height);
+    }else if(bgMode === 'dark'){
+      pctx.fillStyle = '#0b0f14';
+      pctx.fillRect(0,0,preview.width,preview.height);
+    }else{
+      drawChecker();
+    }
+
+    // tile sizing
+    const tileW = draw.width * state.scale;
+    const tileH = draw.height * state.scale;
+    const stepX = tileW + state.spacing;
+    const stepY = tileH + state.spacing;
+
+    // center pattern, apply offset
+    const reps = state.repeat;
+    const startX = (preview.width/2) - (reps * stepX)/2 + state.offX;
+    const startY = (preview.height/2) - (reps * stepY)/2 + state.offY;
+
+    // draw repeated tiles
+    pctx.save();
+    pctx.imageSmoothingEnabled = true;
+    for(let j=0;j<reps;j++){
+      for(let i=0;i<reps;i++){
+        const x = startX + i*stepX;
+        const y = startY + j*stepY;
+        pctx.drawImage(draw, x, y, tileW, tileH);
+      }
+    }
+    pctx.restore();
+  }
+  renderPreview();
+
+  // ---------- wire UI ----------
+  $('drawModeBtn').onclick = () => setMode('draw');
+  $('eraseModeBtn').onclick = () => setMode('erase');
+
+  $('color').addEventListener('input', (e) => {
+    brushColor = e.target.value;
+    $('colorVal').textContent = brushColor;
+  });
+
+  $('brush').addEventListener('input', (e) => {
+    brushSize = +e.target.value;
+    $('brushVal').textContent = brushSize;
+  });
+
+  $('alpha').addEventListener('input', (e) => {
+    brushAlpha = +e.target.value;
+    $('alphaVal').textContent = brushAlpha.toFixed(2);
+  });
+
+  $('clearBtn').onclick = () => {
+    pushHistory();
+    dctx.clearRect(0,0,draw.width,draw.height);
+    dctx.fillStyle = '#ffffff';
+    dctx.fillRect(0,0,draw.width,draw.height);
+    renderPreview();
+  };
+
+  $('undoBtn').onclick = () => {
+    if(history.length <= 1) return;
+    history.pop(); // current
+    const prev = history[history.length - 1];
+    dctx.putImageData(prev, 0, 0);
+    renderPreview();
+  };
+
+  $('fillWhiteBtn').onclick = () => {
+    ensureWhiteBG();
+    renderPreview();
+  };
+
+  $('exportTileBtn').onclick = () => {
+    ensureWhiteBG();
+    downloadCanvas(draw, 'tile.png');
+  };
+
+  $('exportPreviewBtn').onclick = () => {
+    downloadCanvas(preview, 'preview.png');
+  };
+
+  // preview sliders
+  function bindRange(id, key, labelId, fmt=(v)=>v){
+    const el = $(id);
+    const lab = $(labelId);
+    const update = () => {
+      state[key] = +el.value;
+      lab.textContent = fmt(state[key]);
+      renderPreview();
+    };
+    el.addEventListener('input', update);
+    update();
+  }
+
+  bindRange('scale','scale','scaleVal',(v)=>v.toFixed(2));
+  bindRange('space','spacing','spaceVal',(v)=>String(v));
+  bindRange('repeat','repeat','repVal',(v)=>String(v));
+  bindRange('offX','offX','offXVal',(v)=>String(v));
+  bindRange('offY','offY','offYVal',(v)=>String(v));
+
+  $('randomOffsetBtn').onclick = () => {
+    const rx = Math.floor((Math.random()*901) - 450);
+    const ry = Math.floor((Math.random()*901) - 450);
+    $('offX').value = rx; $('offY').value = ry;
+    $('offXVal').textContent = rx; $('offYVal').textContent = ry;
+    state.offX = rx; state.offY = ry;
+    renderPreview();
+  };
+
+  $('resetPreviewBtn').onclick = () => {
+    $('scale').value = 1; $('space').value = 0; $('repeat').value = 5; $('offX').value = 0; $('offY').value = 0;
+    state.scale = 1; state.spacing = 0; state.repeat = 5; state.offX = 0; state.offY = 0;
+    $('scaleVal').textContent = '1.00';
+    $('spaceVal').textContent = '0';
+    $('repVal').textContent = '5';
+    $('offXVal').textContent = '0';
+    $('offYVal').textContent = '0';
+    renderPreview();
+  };
+
+  $('bgWhiteBtn').onclick = () => setBG('white');
+  $('bgDarkBtn').onclick = () => setBG('dark');
+  $('bgCheckerBtn').onclick = () => setBG('checker');
+})();
+</script>
+</body>
+</html>
